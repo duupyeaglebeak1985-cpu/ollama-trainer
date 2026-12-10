@@ -85,6 +85,34 @@ cd ollama-trainer
 - **Progress** — lifetime totals plus best scores per question and pass rates
   per category. Progress lives in `~/.config/ollama-trainer/progress.json`.
 
+## Harvesting training data (rejection sampling)
+
+The exporter turns perfect runs into QLoRA training data: it runs the agent
+over curriculum questions, grades every run, keeps only the ones the grader
+scores 100 (correct answer AND all required tools used) and writes each full
+tool-calling conversation as one JSONL chat example (`{"messages": [...]}`
+with system / user / assistant `tool_calls` / tool / final assistant turns).
+
+In the app: **Trainer tab -> "Harvest runs"** — pick questions per category
+and a save location; progress streams into the chat log.
+
+From the CLI:
+
+```sh
+# whole curriculum, 10 questions per category
+python3 -m trainer.rejection --model rook:latest --count 10 --out qwen-tools.jsonl
+
+# one category, appending over several sessions (already-seen prompts skipped)
+python3 -m trainer.rejection --model rook:latest --count 50 \
+    --category "Python 3" --category "CLI & Lubuntu" \
+    --out coding.jsonl --append
+```
+
+Options: `--min-score` (100 default, 50 keeps toolless-but-correct runs),
+`--limit`, `--sleep` (pause between questions), `--host`. Feed the JSONL to
+Unsloth/TRL/Axolotl by formatting each `messages` list with your tokenizer's
+chat template, passing the tool schemas from `trainer/tools.py` (`TOOLS`).
+
 ## Adding questions and datasets
 
 Generated categories live in `trainer/curriculum.py` (one deterministic
@@ -107,5 +135,6 @@ on first run, where you can edit them in the app). To add a tool, extend
 - `trainer/artifacts.py` — document/photo loading
 - `trainer/question_gen.py` — model-driven quiz generation
 - `trainer/question_bank.py` — saved question sets
+- `trainer/rejection.py` — rejection-sampling dataset exporter (JSONL for QLoRA)
 - `trainer/grader.py`, `trainer/progress.py` — grading and lifetime stats
 - `trainer/sandbox_files/` — the file sandbox the agent can read

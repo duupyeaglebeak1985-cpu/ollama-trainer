@@ -29,6 +29,8 @@ from .ollama_client import OllamaClient, OllamaError
 from .progress import lifetime_stats, load_progress, record_score, summary_text
 from .question_bank import delete_set, list_sets, save_set
 from .question_gen import generate_from_text
+from .rejection import collect as rejection_collect
+from .rejection import write_jsonl as rejection_write
 from .theme import append_log, apply_theme, make_log, set_text
 
 
@@ -53,6 +55,7 @@ class TrainerApp:
         self.last_answer = ""
         self.running = False
         self.learn_running = False
+        self.rejection_running = False
         self.h2h_running = False
         self.h2h_results = {}
         self.h2h_question = None
@@ -151,6 +154,7 @@ class TrainerApp:
                    command=self._run_question).pack(side="left")
         ttk.Button(bar, text="Grade", command=self._manual_grade).pack(side="left", padx=4)
         ttk.Button(bar, text="New chat", command=self._new_chat).pack(side="left")
+        ttk.Button(bar, text="Harvest runs", command=self._rejection_export).pack(side="left", padx=4)
         self.entry = ttk.Entry(bar)
         self.entry.pack(side="left", fill="x", expand=True, padx=(10, 4))
         self.entry.bind("<Return>", lambda _event: self._send_free())
@@ -544,6 +548,58 @@ class TrainerApp:
             self.pending_question = None
         else:
             self.status_var.set("Done.")
+
+    def _rejection_export(self):
+        if self.rejection_running or self.running:
+            self.status_var.set("A run is already in progress.")
+            return
+        model = self.model_var.get().strip()
+        if not model:
+            self.status_var.set("Select a model first.")
+            return
+        count = simpledialog.askinteger(
+            "Harvest runs", "Questions per category (5-100):",
+            parent=self.root, initialvalue=5, minvalue=MIN_COUNT, maxvalue=MAX_COUNT,
+        )
+        if not count:
+            return
+        path = filedialog.asksaveasfilename(
+            title="Save rejection dataset as",
+            defaultextension=".jsonl",
+            initialfile="rejection-dataset.jsonl",
+            filetypes=[("JSONL datasets", "*.jsonl"), ("All files", "*")],
+        )
+        if not path:
+            return
+        self.rejection_running = True
+        self.status_var.set("Harvesting runs...")
+        questions = build_questions(count)
+
+        def worker():
+            def on_event(_kind, text):
+                self._emit("tlog", ("status", text))
+
+            try:
+                kept, tried = rejection_collect(
+                    self.client, model, questions, on_event=on_event,
+                )
+                written = rejection_write(path, kept)
+            except OllamaError as exc:
+                self.rejection_running = False
+                self._emit("error", ("trainer", str(exc)))
+                return
+            except Exception as exc:
+                self.rejection_running = False
+                self._emit("error", ("trainer", f"{type(exc).__name__}: {exc}"))
+                return
+            self.rejection_running = False
+            self._emit(
+                "status",
+                f"Harvest kept {len(kept)} of {tried} run(s); "
+                f"wrote {written} example(s) to {path}",
+            )
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def _manual_grade(self):
         if self.running:
