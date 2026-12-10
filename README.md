@@ -74,6 +74,10 @@ cd ollama-trainer
   artifact is saved as a lookup dataset too (the model's summary becomes the
   `description` entry after 'Learn this').
 - **Question bank** — all saved sets with preview, load and delete.
+- **Phone / Android** — run `./run-web.sh` on the machine that runs Ollama and
+  open the printed address in the phone's browser (same Wi-Fi or Tailscale).
+  Same engine as the desktop app: chat, training with grading, Learn with photo
+  upload from the phone, datasets, head-to-head, lifetime stats. Token-protected.
 - **Head-to-head** — two models, one question, graded duel with verdict.
 - **Datasets** — browse/edit the lookup datasets; paste a JSON object or
   `key: value` lines, or import a `.json` file; new datasets appear in the
