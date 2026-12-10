@@ -19,7 +19,6 @@ Do not copy that directory to any cloud or public repo.
 """
 
 import argparse
-import json
 import os
 import re
 import sys
