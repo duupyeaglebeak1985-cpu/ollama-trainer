@@ -1,0 +1,20 @@
+{
+  "SyntaxError": "The code cannot be parsed because it violates Python syntax rules.",
+  "IndentationError": "The indentation of the code does not follow Python rules.",
+  "NameError": "A local or global name is not defined when it is used.",
+  "TypeError": "An operation or function is applied to an object of an inappropriate type.",
+  "ValueError": "An operation receives an argument with the right type but an inappropriate value.",
+  "IndexError": "A sequence subscript is out of range.",
+  "KeyError": "A dictionary key is not found.",
+  "AttributeError": "An attribute reference or assignment fails on an object.",
+  "ZeroDivisionError": "The second argument of a division or modulo operation is zero.",
+  "FileNotFoundError": "A file or directory is requested but does not exist.",
+  "ImportError": "An import statement fails to find or load a module.",
+  "ModuleNotFoundError": "A specific module could not be located during import.",
+  "RuntimeError": "An error is detected that does not fall into any other category.",
+  "RecursionError": "The maximum recursion depth is exceeded.",
+  "OverflowError": "A result of an arithmetic operation is too large to be represented.",
+  "StopIteration": "An iterator has no further values to produce.",
+  "UnboundLocalError": "A local variable is referenced before it has been assigned.",
+  "OSError": "A system-related operation fails, such as I/O or file access."
+}

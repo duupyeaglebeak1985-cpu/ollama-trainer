@@ -3,7 +3,7 @@ import os
 from datetime import date, timedelta
 
 from .tools import _DATA as LOOKUP_DATA
-from .tools import convert_units
+from .tools import convert_units, python_eval
 
 CATEGORIES = [
     "Math & Arithmetic",
@@ -13,6 +13,8 @@ CATEGORIES = [
     "Unit Conversion",
     "Date & Time",
     "Number Bases & Sorting",
+    "Python 3",
+    "CLI & Lubuntu",
 ]
 
 MIN_COUNT = 5
@@ -253,6 +255,23 @@ _FILE_FACTS = [
     ),
 ]
 
+_DS_CACHE = None
+
+
+def _coding_datasets():
+    global _DS_CACHE
+    if _DS_CACHE is None:
+        from .datasets import all_datasets
+
+        _DS_CACHE = all_datasets()
+    return _DS_CACHE
+
+
+def refresh_datasets():
+    global _DS_CACHE
+    _DS_CACHE = None
+
+
 _TEXT_WORDS = [
     "alpha", "bravo", "charlie", "delta", "echo", "foxtrot",
     "golf", "hotel", "india", "juliet", "kilo", "lima",
@@ -487,6 +506,90 @@ def _gen_bases(i):
     return _q("sort", i, "Number Bases & Sorting", prompt, [expected], "numeric", ["sort_numbers"])
 
 
+def _py_expr(idx):
+    kind = idx % 5
+    a = 3 + (idx * 7) % 40
+    b = 2 + (idx * 11) % 30
+    c = 1 + (idx * 5) % 25
+    words = ["ollama", "lubuntu", "python", "agent", "toolkit", "sandbox", "dataset", "terminal"]
+    word = words[idx % len(words)]
+    k = 2 + (idx * 3) % 9
+    values = [(idx * 13 + j * 29) % 100 + 1 for j in range(5)]
+    if kind == 0:
+        return f"{a} * {b} + {c}"
+    if kind == 1:
+        return f"len('{word}' * {k})"
+    if kind == 2:
+        return f"sorted({values})[0]"
+    if kind == 3:
+        return f"sum({values}) - {c}"
+    return f"max({values}) - min({values})"
+
+
+def _gen_python(i):
+    idx = i - 1
+    variant = idx % 4
+    datasets = _coding_datasets()
+    if variant in (0, 3):
+        expression = _py_expr(idx)
+        value = python_eval(expression)
+        if variant == 0:
+            prompt = f"Use the python_eval tool to compute the value of the Python expression `{expression}`."
+        else:
+            prompt = f"What does the Python expression `{expression}` evaluate to? Use the python_eval tool."
+        return _q("py", i, "Python 3", prompt, [value], "numeric", ["python_eval"])
+    if variant == 1:
+        entries = sorted(datasets.get("python_builtins", {}).items())
+        if entries:
+            name, description = entries[idx % len(entries)]
+            prompt = (
+                f"According to the python_builtins dataset, what does the built-in `{name}` do? "
+                f"Quote the dataset description."
+            )
+            return _q("py", i, "Python 3", prompt, [description], "contains", ["lookup"])
+    entries = sorted(datasets.get("python_errors", {}).items())
+    name, description = entries[idx % max(1, len(entries))]
+    prompt = (
+        f"According to the python_errors dataset, what does `{name}` typically indicate? "
+        f"Quote the dataset description."
+    )
+    return _q("py", i, "Python 3", prompt, [description], "contains", ["lookup"])
+
+
+def _gen_cli(i):
+    idx = i - 1
+    variant = idx % 4
+    datasets = _coding_datasets()
+    if variant == 0:
+        entries = sorted(datasets.get("cli_commands", {}).items())
+        command, description = entries[idx % max(1, len(entries))]
+        phrase = description.rstrip(".").strip()
+        if phrase:
+            phrase = phrase[0].lower() + phrase[1:]
+        prompt = f"Which Linux command is used to {phrase}? Answer with just the command name."
+        return _q("cli", i, "CLI & Lubuntu", prompt, [command], "contains", ["lookup"])
+    if variant == 1:
+        entries = sorted(datasets.get("cli_commands", {}).items())
+        command, description = entries[(idx // 2) % max(1, len(entries))]
+        prompt = (
+            f"According to the cli_commands dataset, what does the command `{command}` do? "
+            f"Quote the dataset description."
+        )
+        return _q("cli", i, "CLI & Lubuntu", prompt, [description], "contains", ["lookup"])
+    if variant == 2:
+        entries = sorted(datasets.get("apt_cli", {}).items())
+        subcommand, description = entries[idx % max(1, len(entries))]
+        prompt = (
+            f"According to the apt_cli dataset, what does `apt {subcommand}` do? "
+            f"Quote the dataset description."
+        )
+        return _q("cli", i, "CLI & Lubuntu", prompt, [description], "contains", ["lookup"])
+    entries = sorted(datasets.get("lubuntu", {}).items())
+    component, value = entries[idx % max(1, len(entries))]
+    prompt = f"What is the default {component} in Lubuntu, according to the lubuntu dataset?"
+    return _q("cli", i, "CLI & Lubuntu", prompt, [value], "contains", ["lookup"])
+
+
 _GENERATORS = {
     "Math & Arithmetic": _gen_math,
     "Text Analysis": _gen_text,
@@ -495,6 +598,8 @@ _GENERATORS = {
     "Unit Conversion": _gen_unit,
     "Date & Time": _gen_date,
     "Number Bases & Sorting": _gen_bases,
+    "Python 3": _gen_python,
+    "CLI & Lubuntu": _gen_cli,
 }
 
 

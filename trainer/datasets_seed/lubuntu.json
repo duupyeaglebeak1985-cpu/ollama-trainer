@@ -1,0 +1,14 @@
+{
+  "desktop environment": "LXQt",
+  "file manager": "PCManFM-Qt",
+  "terminal emulator": "Qterminal",
+  "text editor": "FeatherPad",
+  "window manager": "Openbox",
+  "parent distribution": "Ubuntu",
+  "display manager": "SDDM",
+  "package format": "deb",
+  "package manager": "apt",
+  "init system": "systemd",
+  "configuration tool": "lxqt-config",
+  "release cadence": "aligned with Ubuntu LTS releases"
+}

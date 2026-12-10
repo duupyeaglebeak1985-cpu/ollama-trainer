@@ -1,0 +1,14 @@
+{
+  "update": "Refresh the package index from the repositories.",
+  "upgrade": "Install available upgrades for all installed packages.",
+  "install": "Install one or more new packages.",
+  "remove": "Uninstall one or more packages while keeping configuration files.",
+  "purge": "Uninstall packages and delete their configuration files.",
+  "autoremove": "Remove packages that were installed as dependencies and are no longer needed.",
+  "search": "Search package names and descriptions in the package cache.",
+  "show": "Display detailed information about a package.",
+  "list": "List packages matching a pattern or state, such as installed.",
+  "policy": "Show which package versions are installed and available from which repositories.",
+  "full-upgrade": "Upgrade packages, removing or installing packages if needed to resolve dependencies.",
+  "edit-sources": "Open the apt repository source list for editing."
+}

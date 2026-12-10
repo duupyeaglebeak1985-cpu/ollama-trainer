@@ -5,12 +5,13 @@ from .tools import TOOLS, execute_tool
 MAX_STEPS = 8
 
 SYSTEM_PROMPT = (
-    "You are an agent being trained to use tools. You have tools for arithmetic, text "
-    "analysis, fact lookup, file access, unit conversion, date arithmetic, base "
-    "conversion and sorting. Answer the user's request. Whenever a tool can compute or "
-    "look up the answer, call the tool instead of answering from memory. Once you have "
-    "the information you need, reply with a short final answer that includes the "
-    "concrete result."
+    "You are an agent being trained to use tools. You have tools for arithmetic, safe "
+    "Python expression evaluation, text analysis, fact lookup (run list_datasets to see "
+    "available datasets), file access, unit conversion, date arithmetic, base conversion "
+    "and sorting. Answer the user's request. Whenever a tool can compute or look up the "
+    "answer, call the tool instead of answering from memory. Once you have the "
+    "information you need, reply with a short final answer that includes the concrete "
+    "result."
 )
 
 

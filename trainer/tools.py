@@ -50,9 +50,11 @@ TOOLS = [
         "function": {
             "name": "lookup",
             "description": (
-                "Look up a fact in a built-in dataset. Datasets: 'capitals' "
-                "(country -> capital), 'planets' (planet -> moons, distance_million_km), "
-                "'elements' (element symbol -> name, atomic_number)."
+                "Look up a fact in a dataset. Built-in datasets: 'capitals' (country -> "
+                "capital), 'planets' (planet -> moons, distance_million_km), 'elements' "
+                "(element symbol -> name, atomic_number). Installed datasets (see "
+                "list_datasets) include python_builtins, python_errors, python_stdlib, "
+                "cli_commands, apt_cli, lubuntu and any user-created datasets."
             ),
             "parameters": {
                 "type": "object",
@@ -141,6 +143,36 @@ TOOLS = [
                 },
                 "required": ["numbers"],
             },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "python_eval",
+            "description": (
+                "Evaluate a safe Python expression: literals (numbers, strings, lists, "
+                "tuples, dicts), arithmetic, comparisons, slicing, and built-ins such as "
+                "len, sorted, sum, min, max, str/int/float plus common string methods. "
+                "No imports, I/O, assignments or statements."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "expression": {
+                        "type": "string",
+                        "description": "The Python expression to evaluate, e.g. 'sorted([3,1,2])[0]'.",
+                    }
+                },
+                "required": ["expression"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_datasets",
+            "description": "List all available lookup datasets by name with their entry counts.",
+            "parameters": {"type": "object", "properties": {}},
         },
     },
     {
@@ -353,16 +385,187 @@ def text_stats(text):
     return json.dumps(stats, ensure_ascii=False)
 
 
+def _merged_datasets():
+    data = dict(_DATA)
+    try:
+        from .datasets import all_datasets
+
+        data.update(all_datasets())
+    except Exception:
+        pass
+    return data
+
+
 def lookup(dataset, key):
-    data = _DATA.get(str(dataset).lower())
-    if data is None:
-        return f"Unknown dataset '{dataset}'. Available datasets: {', '.join(sorted(_DATA))}."
-    entry = data.get(str(key).lower())
+    data = _merged_datasets()
+    entries = data.get(str(dataset).lower())
+    if entries is None:
+        return f"Unknown dataset '{dataset}'. Available datasets: {', '.join(sorted(data))}."
+    entry = entries.get(str(key).lower())
     if entry is None:
-        return f"No entry for '{key}' in '{dataset}'. Available keys: {', '.join(sorted(data))}."
+        return f"No entry for '{key}' in '{dataset}'. Available keys: {', '.join(sorted(entries))}."
     if isinstance(entry, dict):
         return f"{key}: " + "; ".join(f"{k}={v}" for k, v in entry.items())
     return f"{key}: {entry}"
+
+
+def list_datasets():
+    data = _merged_datasets()
+    return "\n".join(
+        f"{name} ({len(entries)} entries)" for name, entries in sorted(data.items())
+    )
+
+
+_ALLOWED_CALLS = {
+    "len": len,
+    "str": str,
+    "int": int,
+    "float": float,
+    "sum": sum,
+    "min": min,
+    "max": max,
+    "abs": abs,
+    "sorted": sorted,
+    "round": round,
+    "list": list,
+    "tuple": tuple,
+    "dict": dict,
+    "set": set,
+    "reversed": reversed,
+    "any": any,
+    "all": all,
+}
+
+_STR_METHODS = {
+    "upper", "lower", "title", "capitalize", "casefold", "strip", "lstrip",
+    "rstrip", "split", "rsplit", "join", "replace", "startswith", "endswith",
+    "count", "find", "zfill",
+}
+
+_LIST_METHODS = {"count", "index", "copy"}
+
+
+def python_eval(expression):
+    node = ast.parse(str(expression).strip(), mode="eval")
+    return _py_eval(node.body)
+
+
+def _py_eval(node):
+    if isinstance(node, ast.Constant):
+        if node.value is None or isinstance(node.value, (str, int, float, bool)):
+            return node.value
+        raise ValueError("unsupported constant")
+    if isinstance(node, ast.List):
+        return [_py_eval(element) for element in node.elts]
+    if isinstance(node, ast.Tuple):
+        return tuple(_py_eval(element) for element in node.elts)
+    if isinstance(node, ast.Set):
+        return {_py_eval(element) for element in node.elts}
+    if isinstance(node, ast.Dict):
+        return {_py_eval(k): _py_eval(v) for k, v in zip(node.keys, node.values)}
+    if isinstance(node, ast.BinOp):
+        left, right = _py_eval(node.left), _py_eval(node.right)
+        op = type(node.op)
+        if op is ast.Add:
+            return left + right
+        if op is ast.Sub:
+            return left - right
+        if op is ast.Mult:
+            return left * right
+        if op is ast.Div:
+            return left / right
+        if op is ast.FloorDiv:
+            return left // right
+        if op is ast.Mod:
+            return left % right
+        if op is ast.Pow:
+            return left ** right
+        raise ValueError("unsupported operator")
+    if isinstance(node, ast.UnaryOp):
+        value = _py_eval(node.operand)
+        if isinstance(node.op, ast.USub):
+            return -value
+        if isinstance(node.op, ast.UAdd):
+            return value
+        if isinstance(node.op, ast.Not):
+            return not value
+        raise ValueError("unsupported operator")
+    if isinstance(node, ast.BoolOp):
+        if isinstance(node.op, ast.And):
+            result = True
+            for operand in node.values:
+                result = _py_eval(operand)
+                if not result:
+                    return result
+            return result
+        result = False
+        for operand in node.values:
+            result = _py_eval(operand)
+            if result:
+                return result
+        return result
+    if isinstance(node, ast.Compare):
+        left = _py_eval(node.left)
+        for op, comparator in zip(node.ops, node.comparators):
+            right = _py_eval(comparator)
+            if not _py_compare(type(op), left, right):
+                return False
+            left = right
+        return True
+    if isinstance(node, ast.IfExp):
+        return _py_eval(node.body) if _py_eval(node.test) else _py_eval(node.orelse)
+    if isinstance(node, ast.Call):
+        return _py_call(node)
+    if isinstance(node, ast.Subscript):
+        container = _py_eval(node.value)
+        return container[_py_eval(node.slice)]
+    if isinstance(node, ast.Slice):
+        return slice(
+            _py_eval(node.lower) if node.lower else None,
+            _py_eval(node.upper) if node.upper else None,
+            _py_eval(node.step) if node.step else None,
+        )
+    raise ValueError("unsupported expression")
+
+
+def _py_compare(op, left, right):
+    if op is ast.Eq:
+        return left == right
+    if op is ast.NotEq:
+        return left != right
+    if op is ast.Lt:
+        return left < right
+    if op is ast.LtE:
+        return left <= right
+    if op is ast.Gt:
+        return left > right
+    if op is ast.GtE:
+        return left >= right
+    if op is ast.In:
+        return left in right
+    if op is ast.NotIn:
+        return left not in right
+    raise ValueError("unsupported comparison")
+
+
+def _py_call(node):
+    func = node.func
+    args = [_py_eval(a) for a in node.args]
+    kwargs = {kw.arg: _py_eval(kw.value) for kw in node.keywords if kw.arg}
+    if isinstance(func, ast.Name):
+        name = func.id
+        if name not in _ALLOWED_CALLS:
+            raise ValueError(f"function '{name}' is not allowed")
+        return _ALLOWED_CALLS[name](*args, **kwargs)
+    if isinstance(func, ast.Attribute):
+        obj = _py_eval(func.value)
+        method = func.attr
+        if isinstance(obj, str) and method in _STR_METHODS:
+            return getattr(obj, method)(*args, **kwargs)
+        if isinstance(obj, (list, tuple)) and method in _LIST_METHODS:
+            return getattr(obj, method)(*args, **kwargs)
+        raise ValueError(f"method '{method}' is not allowed")
+    raise ValueError("unsupported call")
 
 
 def _resolve(name):
@@ -401,6 +604,8 @@ _EXECUTE = {
     "calculator": calculator,
     "text_stats": text_stats,
     "lookup": lookup,
+    "python_eval": python_eval,
+    "list_datasets": list_datasets,
     "unit_convert": unit_convert,
     "date_shift": date_shift,
     "base_convert": base_convert,

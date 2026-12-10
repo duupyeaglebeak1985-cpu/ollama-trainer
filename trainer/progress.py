@@ -25,10 +25,22 @@ def record_score(question_id, score):
     entry["best"] = max(entry.get("best", 0), score)
     entry["last_run"] = datetime.now().isoformat(timespec="seconds")
     data[question_id] = entry
+    stats = data.get("_stats", {"correct": 0, "failed": 0})
+    if score >= 100:
+        stats["correct"] = stats.get("correct", 0) + 1
+    else:
+        stats["failed"] = stats.get("failed", 0) + 1
+    data["_stats"] = stats
     os.makedirs(os.path.dirname(_path()), exist_ok=True)
     with open(_path(), "w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=2)
     return entry
+
+
+def lifetime_stats():
+    data = load_progress()
+    stats = data.get("_stats", {})
+    return {"correct": stats.get("correct", 0), "failed": stats.get("failed", 0)}
 
 
 def summary_text(questions=None, progress=None):
