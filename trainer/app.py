@@ -14,7 +14,14 @@ from .curriculum import (
     build_questions,
     refresh_datasets,
 )
-from .datasets import all_datasets, delete_user, ensure_seeded, is_user, save_user
+from .datasets import (
+    all_datasets,
+    delete_user,
+    ensure_seeded,
+    is_user,
+    parse_text,
+    save_user,
+)
 from .grader import grade_answer
 from .ollama_client import OllamaClient, OllamaError
 from .progress import lifetime_stats, load_progress, record_score, summary_text
@@ -288,6 +295,7 @@ class TrainerApp:
         self.ds_list.bind("<<ListboxSelect>>", self._on_ds_select)
         ttk.Button(left, text="New dataset", style="Accent.TButton",
                    command=self._ds_new).pack(fill="x")
+        ttk.Button(left, text="Import .json...", command=self._ds_import).pack(fill="x", pady=(4, 0))
         ttk.Button(left, text="Save", command=self._ds_save).pack(fill="x", pady=4)
         ttk.Button(left, text="Delete", command=self._ds_delete).pack(fill="x")
         ttk.Button(left, text="Refresh", command=self._ds_refresh).pack(fill="x", pady=4)
@@ -297,7 +305,7 @@ class TrainerApp:
         right.columnconfigure(0, weight=1)
         ttk.Label(
             right,
-            text="One entry per line as 'key: value'. The lookup tool reads these datasets live.",
+            text="Paste a JSON object or one entry per line as 'key: value'. The lookup tool reads these datasets live.",
             style="Muted.TLabel",
         ).grid(row=0, column=0, sticky="w")
         self.ds_editor = tk.Text(
@@ -891,6 +899,42 @@ class TrainerApp:
             f"Editing new dataset '{name}'. Add 'key: value' lines and press Save."
         )
 
+    def _ds_import(self):
+        path = filedialog.askopenfilename(
+            title="Import a dataset .json file",
+            filetypes=(("JSON files", "*.json"), ("All files", "*.*")),
+        )
+        if not path:
+            return
+        try:
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+        except OSError as exc:
+            messagebox.showerror("Import dataset", f"Could not read the file:\n{exc}")
+            return
+        mapping = parse_text(text)
+        if not mapping:
+            messagebox.showerror(
+                "Import dataset",
+                "No entries found. Expected a JSON object or 'key: value' lines.",
+            )
+            return
+        default = os.path.splitext(os.path.basename(path))[0].lower().replace(" ", "_")
+        name = simpledialog.askstring(
+            "Import dataset",
+            "Dataset name (used by the lookup tool):",
+            initialvalue=default,
+        )
+        if not name:
+            return
+        name = name.strip().lower().replace(" ", "_")
+        save_user(name, mapping)
+        refresh_datasets()
+        self.ds_editing = name
+        self._ds_refresh()
+        self._update_progress()
+        self.status_var.set(f"Imported dataset '{name}' with {len(mapping)} entries.")
+
     def _ds_save(self):
         name = self.ds_editing
         if not name:
@@ -898,20 +942,12 @@ class TrainerApp:
             if not name:
                 return
             name = name.strip().lower().replace(" ", "_")
-        mapping = {}
-        for line in self.ds_editor.get("1.0", "end").splitlines():
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            for separator in (":", "="):
-                if separator in line:
-                    key, value = line.split(separator, 1)
-                    key, value = key.strip(), value.strip()
-                    if key and value:
-                        mapping[key.lower()] = value
-                    break
+        mapping = parse_text(self.ds_editor.get("1.0", "end"))
         if not mapping:
-            messagebox.showerror("Save dataset", "No valid 'key: value' lines found.")
+            messagebox.showerror(
+                "Save dataset",
+                "No valid entries found. Paste a JSON object or 'key: value' lines.",
+            )
             return
         save_user(name, mapping)
         refresh_datasets()

@@ -40,6 +40,43 @@ def all_datasets():
     return datasets
 
 
+def parse_text(text):
+    """Parse dataset text: a full JSON object, or 'key: value' lines."""
+    try:
+        loaded = json.loads(text)
+    except (ValueError, TypeError):
+        loaded = None
+    if isinstance(loaded, dict):
+        mapping = {}
+        for key, value in loaded.items():
+            key = str(key).strip().lower()
+            if isinstance(value, (dict, list)):
+                value = json.dumps(value, ensure_ascii=False)
+            value = str(value).strip()
+            if key and value:
+                mapping[key] = value
+        return mapping
+    mapping = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or line in ("{", "}"):
+            continue
+        for separator in (":", "="):
+            if separator in line:
+                key, value = line.split(separator, 1)
+                key = key.strip()
+                if key.startswith("{"):
+                    key = key[1:]
+                key = key.strip().strip('"').strip("'").strip().lower()
+                value = value.strip().rstrip(",;}").strip()
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+                    value = value[1:-1].strip()
+                if key and value:
+                    mapping[key] = value
+                break
+    return mapping
+
+
 def is_user(name):
     return os.path.exists(os.path.join(user_dir(), name + ".json"))
 

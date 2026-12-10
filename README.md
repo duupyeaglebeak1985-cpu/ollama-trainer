@@ -30,6 +30,7 @@ Python standard library only — no pip packages required.
 - **Datasets tab**: the training area for new knowledge. Ships with coding
   datasets (`python_builtins`, `python_errors`, `python_stdlib`,
   `cli_commands`, `apt_cli`, `lubuntu`). Create, edit and delete your own —
+  paste a JSON object or `key: value` lines, or import a `.json` file —
   the `lookup` tool reads them live.
 - **Lifetime scoreboard** in the top corner: total correct and failed answers
   across the app's whole life, with pass rate.
@@ -70,8 +71,9 @@ cd ollama-trainer
   saved to the bank and loaded into the trainer instantly.
 - **Question bank** — all saved sets with preview, load and delete.
 - **Head-to-head** — two models, one question, graded duel with verdict.
-- **Datasets** — browse/edit the lookup datasets; `key: value` lines; new
-  datasets appear in the `lookup` tool immediately.
+- **Datasets** — browse/edit the lookup datasets; paste a JSON object or
+  `key: value` lines, or import a `.json` file; new datasets appear in the
+  `lookup` tool immediately.
 - **Progress** — lifetime totals plus best scores per question and pass rates
   per category. Progress lives in `~/.config/ollama-trainer/progress.json`.
 
