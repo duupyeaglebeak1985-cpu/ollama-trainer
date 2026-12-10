@@ -1,0 +1,6 @@
+hostname,cores,ram_gb,status
+web-01,8,32,online
+web-02,8,32,offline
+db-01,16,128,online
+cache-01,4,16,online
+backup-01,2,8,offline

@@ -1,0 +1,13 @@
+Weekly Operations Meeting - July 8
+Attendees: Alice, Marco, Priya, Sofia
+
+Decisions:
+- Migrate the backup server to the new rack by July 22 (Marco).
+- Switch office internet provider effective August 1 (Alice).
+
+Action items:
+- Priya to draft the Q3 budget review by August 15.
+- Sofia to publish the updated product roadmap by July 30.
+- Marco to document the new backup procedure by July 25.
+
+Next meeting: July 15, same time.
