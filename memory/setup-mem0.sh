@@ -10,6 +10,15 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 mkdir -p "$DATA_DIR"
 
+if ! python3 -c "import ensurepip" 2>/dev/null; then
+    echo "python3-venv is missing. Install it with:"
+    echo "  sudo apt install -y python3-venv"
+    echo "Then remove the broken venv (if one exists) and re-run:"
+    echo "  rm -rf $VENV"
+    echo "  bash $0"
+    exit 1
+fi
+
 if [ ! -x "$VENV/bin/python" ]; then
     echo "Creating Python environment at $VENV..."
     python3 -m venv "$VENV"
