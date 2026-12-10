@@ -104,14 +104,26 @@ def to_example(trajectory):
     return {"messages": _clean_messages(trajectory["messages"])}
 
 
-def collect(client, model, questions, min_score=MIN_SCORE, on_event=None, sleep=0.0):
+def _transient(exc):
+    text = str(exc)
+    return text.startswith("Request to Ollama timed out") or text.startswith("Ollama returned HTTP 5")
+
+
+def collect(client, model, questions, min_score=MIN_SCORE, on_event=None, sleep=0.0,
+            writer=None, limit=0):
     kept = []
     tried = 0
     total = len(questions)
     for index, question in enumerate(questions, 1):
+        if limit and len(kept) >= limit:
+            break
         try:
             trajectory = sample_trajectory(client, model, question)
-        except OllamaError:
+        except OllamaError as exc:
+            if _transient(exc):
+                if on_event:
+                    on_event("progress", f"[{index}/{total}] {question['id']}: {exc} (skipped)")
+                continue
             raise
         except Exception as exc:
             if on_event:
@@ -128,6 +140,8 @@ def collect(client, model, questions, min_score=MIN_SCORE, on_event=None, sleep=
             )
         if good:
             kept.append(trajectory)
+            if writer is not None:
+                writer.add(trajectory)
         if sleep > 0:
             time.sleep(sleep)
     return kept, tried
@@ -137,9 +151,9 @@ def _norm(text):
     return re.sub(r"\s+", " ", str(text).strip().lower())
 
 
-def write_jsonl(path, trajectories, append=False):
+def _load_seen(path):
     seen = set()
-    if append and os.path.exists(path):
+    if os.path.exists(path):
         with open(path, encoding="utf-8") as fh:
             for line in fh:
                 line = line.strip()
@@ -152,21 +166,48 @@ def write_jsonl(path, trajectories, append=False):
                 for message in data.get("messages", []):
                     if message.get("role") == "user":
                         seen.add(_norm(message.get("content", "")))
-    written = 0
-    mode = "a" if append else "w"
-    with open(path, mode, encoding="utf-8") as fh:
+    return seen
+
+
+class JsonlWriter:
+    """Incremental JSONL writer with prompt dedupe; safe against crashes mid-harvest."""
+
+    def __init__(self, path, append=False):
+        self.path = path
+        self.seen = _load_seen(path) if append else set()
+        self.handle = open(path, "a" if append else "w", encoding="utf-8")
+        self.written = 0
+
+    def add(self, trajectory):
+        prompt = ""
+        for message in trajectory["messages"]:
+            if message.get("role") == "user":
+                prompt = message.get("content", "")
+                break
+        key = _norm(prompt)
+        if key in self.seen:
+            return False
+        self.seen.add(key)
+        self.handle.write(json.dumps(to_example(trajectory), ensure_ascii=False) + "\n")
+        self.handle.flush()
+        self.written += 1
+        return True
+
+    def close(self):
+        self.handle.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, _exc_type, _exc, _tb):
+        self.close()
+
+
+def write_jsonl(path, trajectories, append=False):
+    with JsonlWriter(path, append=append) as writer:
         for trajectory in trajectories:
-            prompt = ""
-            for message in trajectory["messages"]:
-                if message.get("role") == "user":
-                    prompt = message.get("content", "")
-                    break
-            if _norm(prompt) in seen:
-                continue
-            seen.add(_norm(prompt))
-            fh.write(json.dumps(to_example(trajectory), ensure_ascii=False) + "\n")
-            written += 1
-    return written
+            writer.add(trajectory)
+        return writer.written
 
 
 def main(argv=None):
@@ -192,10 +233,11 @@ def main(argv=None):
     parser.add_argument("--append", action="store_true", help="Append to the file, skipping prompts already in it.")
     parser.add_argument("--limit", type=int, default=0, help="Stop after keeping this many examples (0 = no limit).")
     parser.add_argument("--sleep", type=float, default=0.0, help="Seconds to pause between questions.")
+    parser.add_argument("--timeout", type=int, default=180, help="Seconds to wait for each Ollama turn (default 180).")
     args = parser.parse_args(argv)
 
     count = max(MIN_COUNT, min(MAX_COUNT, int(args.count)))
-    client = OllamaClient(args.host)
+    client = OllamaClient(args.host, timeout=args.timeout)
     model = args.model
     if not model:
         names = client.list_models()
@@ -219,17 +261,20 @@ def main(argv=None):
     def on_event(kind, text):
         print(text)
 
+    out = args.out or time.strftime("rejection-%Y%m%d-%H%M%S.jsonl")
+    writer = JsonlWriter(out, append=args.append)
     try:
         kept, tried = collect(
             client, model, questions,
             min_score=args.min_score, on_event=on_event, sleep=args.sleep,
+            writer=writer, limit=args.limit,
         )
     except OllamaError as exc:
+        writer.close()
+        print(f"Stopped after writing {writer.written} example(s) to {out}", file=sys.stderr)
         sys.exit(str(exc))
-    if args.limit and len(kept) > args.limit:
-        kept = kept[: args.limit]
-    out = args.out or time.strftime("rejection-%Y%m%d-%H%M%S.jsonl")
-    written = write_jsonl(out, kept, append=args.append)
+    written = writer.written
+    writer.close()
 
     print(f"Graded {tried} run(s), kept {len(kept)}; wrote {written} example(s) to {out}")
     per_category = {}

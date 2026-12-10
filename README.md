@@ -109,7 +109,11 @@ python3 -m trainer.rejection --model rook:latest --count 50 \
 ```
 
 Options: `--min-score` (100 default, 50 keeps toolless-but-correct runs),
-`--limit`, `--sleep` (pause between questions), `--host`. Feed the JSONL to
+`--limit`, `--sleep` (pause between questions), `--timeout` (seconds per Ollama
+turn, default 180), `--host`. Every kept run is flushed to the file as it
+happens, so an interrupted harvest keeps its work — re-run the same command
+with `--append` to resume. Timed-out or overloaded questions are skipped and
+the run continues; a dead Ollama stops the run cleanly. Feed the JSONL to
 Unsloth/TRL/Axolotl by formatting each `messages` list with your tokenizer's
 chat template, passing the tool schemas from `trainer/tools.py` (`TOOLS`).
 

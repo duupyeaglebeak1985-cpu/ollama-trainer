@@ -29,8 +29,8 @@ from .ollama_client import OllamaClient, OllamaError
 from .progress import lifetime_stats, load_progress, record_score, summary_text
 from .question_bank import delete_set, list_sets, save_set
 from .question_gen import generate_from_text
+from .rejection import JsonlWriter
 from .rejection import collect as rejection_collect
-from .rejection import write_jsonl as rejection_write
 from .theme import append_log, apply_theme, make_log, set_text
 
 
@@ -579,19 +579,23 @@ class TrainerApp:
             def on_event(_kind, text):
                 self._emit("tlog", ("status", text))
 
+            writer = JsonlWriter(path, append=False)
             try:
                 kept, tried = rejection_collect(
-                    self.client, model, questions, on_event=on_event,
+                    self.client, model, questions, on_event=on_event, writer=writer,
                 )
-                written = rejection_write(path, kept)
+                written = writer.written
             except OllamaError as exc:
+                writer.close()
                 self.rejection_running = False
                 self._emit("error", ("trainer", str(exc)))
                 return
             except Exception as exc:
+                writer.close()
                 self.rejection_running = False
                 self._emit("error", ("trainer", f"{type(exc).__name__}: {exc}"))
                 return
+            writer.close()
             self.rejection_running = False
             self._emit(
                 "status",
