@@ -18,8 +18,10 @@ Python standard library only — no pip packages required.
   `date_shift`, `base_convert`, `sort_numbers`, plus the file sandbox tools
   `list_files`, `read_file`, `count_lines`.
 - **Learn tab**: load any document (txt, md, csv, json, py, pdf*) or photo.
-  The model absorbs it, then **auto-generates 5–200 questions** (default 100)
-  from the content, ready to run immediately in the Trainer tab. *pdf needs
+  Every artifact is also saved as a lookup dataset (named after the file) so
+  the `lookup` tool can read it live. The model absorbs it, then
+  **auto-generates 5–200 questions** (default 100) from the content, ready to
+  run immediately in the Trainer tab. *pdf needs
   `sudo apt install poppler-utils`; photos need a vision model (llava,
   llama3.2-vision, qwen2.5vl).
 - **Question bank**: every generated set is saved to a local database
@@ -68,7 +70,9 @@ cd ollama-trainer
   50 PARTIAL right answer without tools, 0 FAIL) and per-question progress.
 - **Learn** — load a file, let the model learn it, ask follow-up questions in
   the same conversation, then auto-generate a question set. Generated sets are
-  saved to the bank and loaded into the trainer instantly.
+  saved to the bank and loaded into the trainer instantly. Every loaded
+  artifact is saved as a lookup dataset too (the model's summary becomes the
+  `description` entry after 'Learn this').
 - **Question bank** — all saved sets with preview, load and delete.
 - **Head-to-head** — two models, one question, graded duel with verdict.
 - **Datasets** — browse/edit the lookup datasets; paste a JSON object or

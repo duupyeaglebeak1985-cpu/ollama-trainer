@@ -17,10 +17,12 @@ from .curriculum import (
 from .datasets import (
     all_datasets,
     delete_user,
+    entries_from_text,
     ensure_seeded,
     is_user,
     parse_text,
     save_user,
+    unique_name,
 )
 from .grader import grade_answer
 from .ollama_client import OllamaClient, OllamaError
@@ -42,6 +44,8 @@ class TrainerApp:
         self.learn_messages = []
         self.learn_context = None
         self.artifact = None
+        self.artifact_dataset = None
+        self.artifact_entries = None
         self.questions = build_questions(DEFAULT_COUNT)
         self.source = None
         self.pending_question = None
@@ -372,6 +376,8 @@ class TrainerApp:
             self.status_var.set("Model has absorbed the artifact.")
         elif kind == "learn_busy":
             self.learn_running = payload
+        elif kind == "ds_refresh":
+            self._ds_refresh()
         elif kind == "learned":
             name, questions, count = payload
             self._set_source(name, questions)
@@ -591,6 +597,7 @@ class TrainerApp:
         self.learn_messages = []
         self.learn_context = artifact["text"][:12000] if artifact["kind"] == "document" else None
         self.file_var.set(f"{artifact['name']} - {artifact['kind']} ({artifact['size']} bytes)")
+        ds_name, ds_count = self._artifact_to_dataset(artifact)
         if artifact["kind"] == "image":
             set_text(
                 self.learn_preview,
@@ -600,7 +607,30 @@ class TrainerApp:
         else:
             set_text(self.learn_preview, artifact["text"][:6000])
         set_text(self.learn_log, "")
-        self.status_var.set(f"Loaded {artifact['name']}.")
+        if ds_name:
+            self.status_var.set(
+                f"Loaded {artifact['name']} - dataset '{ds_name}' ({ds_count} entries)."
+            )
+        else:
+            self.status_var.set(f"Loaded {artifact['name']}.")
+
+    def _artifact_to_dataset(self, artifact, description=None):
+        try:
+            name = unique_name(artifact["name"])
+            entries = entries_from_text(
+                artifact["text"], artifact["name"], artifact["kind"]
+            )
+            if description:
+                entries["description"] = description[:1200]
+            save_user(name, entries)
+            refresh_datasets()
+        except OSError as exc:
+            self.status_var.set(f"Could not save artifact dataset: {exc}")
+            return None, 0
+        self.artifact_dataset = name
+        self.artifact_entries = entries
+        self._ds_refresh()
+        return name, len(entries)
 
     def _learn_this(self):
         if self.learn_running:
@@ -646,6 +676,20 @@ class TrainerApp:
                 content = message.get("content") or ""
                 self._emit("llog", ("assistant", "Agent: " + content))
                 self._emit("learn_done", content)
+                if self.artifact_dataset:
+                    entries = dict(self.artifact_entries or {})
+                    entries["description"] = content[:1200]
+                    try:
+                        save_user(self.artifact_dataset, entries)
+                        self.artifact_entries = entries
+                        self._emit(
+                            "llog",
+                            ("status", f"Dataset '{self.artifact_dataset}' updated "
+                             f"({len(entries)} entries)."),
+                        )
+                        self._emit("ds_refresh", None)
+                    except OSError:
+                        pass
             except OllamaError as exc:
                 self._emit("error", ("learn", str(exc)))
             except Exception as exc:
