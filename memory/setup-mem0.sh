@@ -24,9 +24,9 @@ if [ ! -x "$VENV/bin/python" ]; then
     python3 -m venv "$VENV"
 fi
 
-echo "Installing mem0 + qdrant-client (one-time download)..."
+echo "Installing mem0 + qdrant-client + ollama (one-time download)..."
 "$VENV/bin/pip" install --upgrade pip -q
-"$VENV/bin/pip" install -q mem0ai qdrant-client
+"$VENV/bin/pip" install -q mem0ai qdrant-client ollama
 
 echo "Pulling the embedding model (one-time download)..."
 ollama pull nomic-embed-text
