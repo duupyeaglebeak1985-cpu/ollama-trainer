@@ -1,6 +1,7 @@
 import os
 import queue
 import threading
+import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
@@ -25,6 +26,7 @@ from .datasets import (
     unique_name,
 )
 from .grader import grade_answer
+from .measure import collect_measure, summarize, write_stats
 from .ollama_client import OllamaClient, OllamaError
 from .progress import lifetime_stats, load_progress, record_score, summary_text
 from .question_bank import delete_set, list_sets, save_set
@@ -56,6 +58,7 @@ class TrainerApp:
         self.running = False
         self.learn_running = False
         self.rejection_running = False
+        self.measure_running = False
         self.h2h_running = False
         self.h2h_results = {}
         self.h2h_question = None
@@ -155,6 +158,7 @@ class TrainerApp:
         ttk.Button(bar, text="Grade", command=self._manual_grade).pack(side="left", padx=4)
         ttk.Button(bar, text="New chat", command=self._new_chat).pack(side="left")
         ttk.Button(bar, text="Harvest runs", command=self._rejection_export).pack(side="left", padx=4)
+        ttk.Button(bar, text="Measure model", command=self._measure_export).pack(side="left")
         self.entry = ttk.Entry(bar)
         self.entry.pack(side="left", fill="x", expand=True, padx=(10, 4))
         self.entry.bind("<Return>", lambda _event: self._send_free())
@@ -601,6 +605,73 @@ class TrainerApp:
                 "status",
                 f"Harvest kept {len(kept)} of {tried} run(s); "
                 f"wrote {written} example(s) to {path}",
+            )
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _measure_export(self):
+        if self.measure_running or self.running or self.rejection_running:
+            self.status_var.set("A run is already in progress.")
+            return
+        model = self.model_var.get().strip()
+        if not model:
+            self.status_var.set("Select a model first.")
+            return
+        count = simpledialog.askinteger(
+            "Measure model", "Questions per category (5-100):",
+            parent=self.root, initialvalue=5, minvalue=MIN_COUNT, maxvalue=MAX_COUNT,
+        )
+        if not count:
+            return
+        path = filedialog.asksaveasfilename(
+            title="Save measure stats as",
+            defaultextension=".json",
+            initialfile="measure-stats.json",
+            filetypes=[("JSON stats", "*.json"), ("All files", "*")],
+        )
+        if not path:
+            return
+        self.measure_running = True
+        self.status_var.set("Measuring model...")
+        questions = build_questions(count)
+
+        def worker():
+            def on_event(_kind, text):
+                self._emit("tlog", ("status", text))
+
+            started = time.monotonic()
+            state = {"results": [], "skipped": []}
+
+            def on_update(results, skipped):
+                state["results"] = results
+                state["skipped"] = skipped
+                stats = summarize(model, count, results, skipped,
+                                  time.monotonic() - started, partial=True)
+                write_stats(path, stats)
+
+            try:
+                results, skipped = collect_measure(
+                    self.client, model, questions,
+                    on_event=on_event, on_update=on_update,
+                )
+            except OllamaError as exc:
+                self.measure_running = False
+                self._emit("error", ("trainer", str(exc)))
+                return
+            except Exception as exc:
+                self.measure_running = False
+                self._emit("error", ("trainer", f"{type(exc).__name__}: {exc}"))
+                return
+            elapsed = time.monotonic() - started
+            stats = summarize(model, count, results, skipped, elapsed, partial=False)
+            write_stats(path, stats)
+            self.measure_running = False
+            bucket = stats["overall"]
+            self._emit(
+                "status",
+                f"Measure graded {stats['graded']} of {len(questions)} question(s), "
+                f"{bucket['perfect']} perfect ({bucket['accuracy']:.0%}); "
+                f"stats written to {path}",
             )
 
         threading.Thread(target=worker, daemon=True).start()

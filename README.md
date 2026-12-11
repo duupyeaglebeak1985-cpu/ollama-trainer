@@ -117,37 +117,6 @@ the run continues; a dead Ollama stops the run cleanly. Feed the JSONL to
 Unsloth/TRL/Axolotl by formatting each `messages` list with your tokenizer's
 chat template, passing the tool schemas from `trainer/tools.py` (`TOOLS`).
 
-## Hearth memory (Mem0)
-
-`memory/` holds a persistent local memory layer for the Hearth: Mem0 OSS with
-Ollama for fact extraction (`rook:latest`) and embeddings (`nomic-embed-text`),
-and Qdrant in embedded local mode (no server, no Docker). Data lives in
-`~/.config/hearth-memory/` on the machine — never copy it to a cloud or a
-public repo. Mem0's PostHog telemetry is disabled by the script.
-
-Setup (internet used exactly once: pip install + `ollama pull`):
-
-```sh
-bash memory/setup-mem0.sh
-```
-
-Then:
-
-```sh
-python3 memory/hearth_memory.py add "Cliff prefers plain, direct answers."
-python3 memory/hearth_memory.py search "money rule"
-python3 memory/hearth_memory.py ingest ~/rook/MEMORY.md --dry-run   # preview chunks
-python3 memory/hearth_memory.py ingest ~/rook/MEMORY.md             # store raw chunks (no LLM)
-python3 memory/hearth_memory.py ingest notes.md --infer             # LLM fact extraction (slow)
-python3 memory/hearth_memory.py context "what is the money rule" --chars 2000
-python3 memory/hearth_memory.py stats
-```
-
-Ingest defaults to raw chunk storage (fast, no LLM, predictable) — safe to run
-while a harvest is using the GPU. `--infer` extracts facts through the LLM, so
-run it when the GPU is free. Override the model, owner id, or data dir with
-`HEARTH_LLM`, `HEARTH_USER`, `HEARTH_DATA_DIR`.
-
 ## Adding questions and datasets
 
 Generated categories live in `trainer/curriculum.py` (one deterministic
@@ -171,6 +140,5 @@ on first run, where you can edit them in the app). To add a tool, extend
 - `trainer/question_gen.py` — model-driven quiz generation
 - `trainer/question_bank.py` — saved question sets
 - `trainer/rejection.py` — rejection-sampling dataset exporter (JSONL for QLoRA)
-- `memory/` — hearth-memory: persistent local memory layer (Mem0 + Ollama + Qdrant)
 - `trainer/grader.py`, `trainer/progress.py` — grading and lifetime stats
 - `trainer/sandbox_files/` — the file sandbox the agent can read
