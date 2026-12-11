@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .core import CONFIG_DIR, load_config, sweep
 from .judge import explain_events
+from .notify import notify
 
 TOKEN = None
 CONFIG = None
@@ -49,6 +50,10 @@ def run_sweep(with_judge=True):
     try:
         report = sweep(CONFIG)
         verdict = explain_events(CONFIG, report.get("events", [])) if with_judge else None
+        try:
+            notify(CONFIG, report.get("events", []))
+        except Exception:
+            pass
         with LOCK:
             LAST["report"] = report
             LAST["judge"] = verdict

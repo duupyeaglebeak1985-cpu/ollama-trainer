@@ -6,6 +6,7 @@ import sys
 
 from .core import load_config, sweep
 from .judge import explain_events
+from .notify import send_test
 
 
 def main(argv=None):
@@ -16,12 +17,21 @@ def main(argv=None):
     parser.add_argument("--once", action="store_true", help="Run one sweep, print the report, exit.")
     parser.add_argument("--json", action="store_true", help="With --once: print raw JSON.")
     parser.add_argument("--no-judge", action="store_true", help="Skip the small-model explanation.")
+    parser.add_argument("--test-notify", action="store_true", help="Send one test alert by email/SMS and exit.")
     parser.add_argument("--config", default=None, help="Config path (default ~/.config/hearth-watcher/config.json).")
     parser.add_argument("--host", default=None, help="Web UI host.")
     parser.add_argument("--port", type=int, default=None, help="Web UI port.")
     args = parser.parse_args(argv)
 
     config = load_config(args.config) if args.config else load_config()
+
+    if args.test_notify:
+        if send_test(config):
+            print("Test alert sent. Check the inbox/phone.")
+        else:
+            print("Nothing sent. Is notify enabled and filled in in "
+                  "~/.config/hearth-watcher/config.json?")
+        return 0
 
     report = sweep(config)
     if args.once:

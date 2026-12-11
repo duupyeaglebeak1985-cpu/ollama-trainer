@@ -52,6 +52,16 @@ DEFAULT_CONFIG = {
     "disk_crit_pct": 95,
     "load_warn_mult": 2.0,
     "gpu_temp_warn": 85,
+    "notify": {
+        "enabled": False,
+        "smtp_host": "smtp.gmail.com",
+        "smtp_port": 587,
+        "user": "",
+        "password": "",
+        "to": [],
+        "sms": [],
+        "cooldown_minutes": 15,
+    },
 }
 
 
@@ -62,7 +72,7 @@ def load_config(path=CONFIG_PATH):
             with open(path, encoding="utf-8") as fh:
                 user = json.load(fh)
             for key, value in user.items():
-                if key in ("doors", "services"):
+                if key in ("doors", "services", "notify"):
                     merged = dict(DEFAULT_CONFIG.get(key, {}))
                     merged.update(value)
                     config[key] = merged
