@@ -99,6 +99,13 @@ class TrainerApp:
         self._build_h2h_tab()
         self._build_datasets_tab()
         self._build_progress_tab()
+        self._build_upgrade_tabs()
+
+    def _build_upgrade_tabs(self):
+        from .upgrade_tabs import build_curation_tab, build_evals_tab, build_nightly_tab
+        build_curation_tab(self)
+        build_evals_tab(self)
+        build_nightly_tab(self)
 
     def _build_trainer_tab(self):
         self._trainer_frame = ttk.Frame(self.notebook)
@@ -394,6 +401,8 @@ class TrainerApp:
             self.status_var.set(f"Saved and loaded '{name}' with {count} questions.")
         elif kind == "h2h_done":
             self._h2h_finish(payload)
+        elif kind == "eval":
+            self._route_log(self.eval_log, ("status", payload))
         elif kind == "error":
             source, message = payload
             if source == "learn":

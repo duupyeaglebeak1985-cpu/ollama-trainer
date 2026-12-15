@@ -831,6 +831,12 @@ API_POST = {
     "/api/progress": _api_progress,
 }
 
+try:
+    from .upgrade_api import API_POST_UPGRADES
+    API_POST.update(API_POST_UPGRADES)
+except Exception:  # upgrade endpoints optional; core webapp works without them
+    pass
+
 TOKEN = ""
 
 
