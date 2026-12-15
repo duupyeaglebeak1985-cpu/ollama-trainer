@@ -197,14 +197,37 @@ def status(config=None):
 
 
 def _morning_report(config=None):
+    """Newest morning report. The QLoRA runner writes reports/<date>.md in the
+    nightly dir; older setup wrote logs/morning-report.md -- check both."""
     config = config or load_config()
-    path = os.path.join(config.get("log_dir", LOG_DIR), "morning-report.md")
-    if os.path.exists(path):
+    nightly_dir = os.path.dirname(os.path.expanduser(config.get("script", "") or ""))
+    candidates = []
+    # 1. reports/<date>.md in the nightly dir (newest date wins)
+    seen_dirs = set()
+    for reports_dir in (os.path.join(nightly_dir, "reports") if nightly_dir else None,
+                        os.path.expanduser("~/rook/nightly-lora/reports")):
+        if not reports_dir or reports_dir in seen_dirs or not os.path.isdir(reports_dir):
+            continue
+        seen_dirs.add(reports_dir)
         try:
-            with open(path, encoding="utf-8", errors="replace") as fh:
-                return fh.read()
+            dated = sorted(
+                (name for name in os.listdir(reports_dir)
+                 if name.endswith(".md") and name[:-3].replace("-", "").isdigit()),
+                reverse=True)
         except OSError:
-            pass
+            continue
+        if dated:
+            candidates.append(os.path.join(reports_dir, dated[0]))
+            break
+    # 2. legacy logs/morning-report.md fallback
+    candidates.append(os.path.join(config.get("log_dir", LOG_DIR), "morning-report.md"))
+    for path in candidates:
+        if os.path.exists(path):
+            try:
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    return fh.read()
+            except OSError:
+                continue
     return None
 
 

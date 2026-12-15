@@ -250,3 +250,72 @@ Web API on 8756: `/api/cur-*`, `/api/goals-*`, `/api/evals`,
 `/api/nightly-*` (token-gated like the rest).
 
 Verify locally: `PYTHONPATH=. python3 tests/test_upgrade.py`
+
+## Local QLoRA runner (Dec 15, replaces the stub)
+
+`run-nightly.sh` used to be a placeholder. It is now a real local QLoRA
+trainer (`nightly/qlora_runner.py`) that serves BOTH the 1 AM ET cron and
+the Nightly tab's Run Now button — same script, same guards, same logs.
+
+**One-time setup** (internet is used only here and for the base model; every
+run after that is fully offline and local):
+
+```sh
+cd ~/Desktop/ollama-trainer/nightly
+./setup-qlora.sh                    # backs up old run-nightly.sh -> .stub-backup,
+                                    # installs the runner, creates the venv,
+                                    # installs torch/transformers/peft/bitsandbytes
+```
+
+**What a run does** (in order, all guarded):
+
+1. Guards: ABORT file, lockfile (stale locks auto-removed), GPU free memory
+   below `gpu_free_min` (default 3500 MiB), or another run active -> plain
+   abort, nothing half-done.
+2. VRAM: 8B nf4 QLoRA needs ~6.5 GB. If the card is tight and
+   `unload_rook_if_needed` is set (default true), ONLY `rook:latest` is
+   unloaded first (via `keep_alive: 0`) and restored automatically at the
+   end. Kid models are never touched, never evicted, never starved.
+3. Dataset: `dataset.jsonl` + dated `supplements/<date>.jsonl`, with
+   sensitive rows (secrets/conflict/daughter/password/ssn/credit card/bank
+   account) and think-tag leaks excluded at build time; malformed rows
+   skipped and counted.
+4. Training: LoRA r16 (alpha 2r) on all 7 projection modules, lr 1e-4,
+   2 epochs, seq 1024, batch 1, gradient checkpointing, grad clip 1.0.
+   Loss per step goes to `logs/<date>.log` + `logs/progress.json` — the
+   Nightly tab reads both live. Max 1 retry on failure; abort kills only
+   the training PID and marks the partial candidate FAILED.
+5. Export: adapter + merged HF model saved; if llama.cpp tools exist at
+   `llama_cpp_dir` (default `~/tools/llama.cpp`), converted to GGUF and
+   quantized Q4_K_M; registered in Ollama as `rook-candidate-<date>` —
+   NEVER as `rook:latest`.
+6. Eval: `eval.jsonl` with the exact grader (`grader.py` first, builtin
+   fallback) + 6 confabulation probes, baseline vs candidate, morning
+   report written to `reports/<date>.md` (the Nightly tab shows it).
+   Swap recommendation is YES only if the candidate beats the baseline
+   with no confabulation and no idk regression — and the actual swap still
+   only ever happens in the Evals tab with APPROVE.
+
+**Try it safely:**
+
+```sh
+~/rook/nightly-lora/run-nightly.sh --dry-run       # guards + dataset plan, no GPU
+~/rook/nightly-lora/run-nightly.sh --max-steps 2   # 2-step smoke test
+~/rook/nightly-lora/run-nightly.sh                 # full run
+```
+
+Hyperparameters and knobs live in `~/.config/ollama-trainer/nightly.json`
+(`base_model`, `hyper`, `gpu_free_min`, `train_vram_need`, `llama_cpp_dir`,
+`unload_rook_if_needed`). Everything is honored by both the panel and cron.
+
+**Revert path:** delete `~/rook/nightly-lora/candidates/<date>/` and restore
+`run-nightly.sh.stub-backup` over `run-nightly.sh`. The candidate model in
+Ollama (`rook-candidate-<date>`) can be deleted with `ollama rm`; nothing
+registered under `rook:latest` is ever modified by a run.
+
+Sandbox verification (no GPU here, stated honestly): dry-run, dataset
+builder (sensitive/leak/malformed exclusions), standalone + nightly grader
+paths, eval + confab probes + morning report against a stub Ollama, panel
+log/loss/progress parsing, Run Now wiring, and `tests/test_upgrade.py` all
+pass. Real training speed and loss behavior are only measurable on the
+Hearth — run the 2-step smoke first.
